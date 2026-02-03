@@ -1,7 +1,7 @@
 ---
 description: Git workflow commands (commit, push, sync, ship)
 allowed-tools: Bash(git:*), Bash(gh:*)
-model: haiku
+model: sonnet
 ---
 
 # Git Workflow Automation
@@ -14,7 +14,7 @@ Handles branch management, commits, PRs, and repository sync with Conventional C
 
 **user:** "/git commit"
 
-**assistant:** "I'll create a branch if on main, then commit all changes with conventional commit messages."
+**assistant:** "I'll analyze your changes and group them into independent branches that can be reviewed separately. Let me propose the groupings for your confirmation."
 
 ### Example: Push
 
@@ -50,7 +50,7 @@ Parse `$ARGUMENTS` to determine which subcommand to run:
 Usage: /git <subcommand>
 
 Subcommands:
-  commit  Create branch (if needed) and commits from working tree changes
+  commit  Group changes into independent branches for isolated review
   push    Push branch and open PR on GitHub
   sync    Rebase sync with remote, update branches, delete gone branches
   ship    Full pipeline: commit → push → merge → sync
@@ -60,9 +60,9 @@ Subcommands:
 
 ## Subcommand: commit
 
-Create a branch (if on main) and commits based on working tree changes.
+Create branches and commits based on working tree changes, grouping independent changes into separate branches for isolated review.
 
-### Step 1: Identify
+### Step 1: Analyze
 
 Run `git status` to see:
 
@@ -70,13 +70,68 @@ Run `git status` to see:
 - Untracked files
 - Deleted files
 
-Read relevant files to understand what changed and group them logically.
+Read changed files to understand their purpose and relationships.
 
-### Step 2: Branch
+### Step 2: Group
 
-If on main branch, create a feature branch.
+Categorize changes into **independent change sets**—groups that can be reviewed and merged separately.
 
-Use Conventional Commit types as branch prefixes:
+**Grouping criteria (in order of priority):**
+
+1. **Semantic purpose:** Files that implement the same feature, fix, or enhancement belong together
+2. **Conventional type:** Changes naturally align with commit types (docs, feat, fix, etc.)
+3. **Dependency:** Files that must change together to maintain consistency
+
+**Independence test:** Could this group be merged without the others? If yes, it's a valid group.
+
+**Single group scenarios:** If all changes serve one purpose, create one branch (standard behavior).
+
+### Step 3: Confirm
+
+> **IMPORTANT**
+>
+> Do NOT create any branches until user explicitly approves the groupings.
+
+Present proposed groupings with branch names:
+
+```
+## Proposed Change Sets
+
+### Group 1: {description}
+Branch: {proposed_branch_name}
+Type: {conventional_type}
+Files:
+- {file_path}
+- {file_path}
+
+### Group 2: {description}
+Branch: {proposed_branch_name}
+Type: {conventional_type}
+Files:
+- {file_path}
+
+---
+
+Ready to create {N} branches. Proceed? (yes / adjust / combine all)
+```
+
+**Wait for explicit user response:**
+
+- **"yes" / "proceed" / "looks good":** Continue to Step 4
+- **Adjustment request:** Re-group as requested, present again
+- **"combine all" / "single branch":** Merge all groups into one branch
+- **No response / unclear:** Ask for clarification, do not proceed
+
+### Step 4: Execute
+
+For each group, starting from main:
+
+1. **Branch:** Create feature branch using Conventional Commit prefix
+2. **Stage:** Add only files belonging to this group
+3. **Commit:** Create commits with Conventional Commits format
+4. **Return:** Switch back to main for next group
+
+**Branch naming:**
 
 | Type      | Use Case                             |
 | --------- | ------------------------------------ |
@@ -92,47 +147,27 @@ Use Conventional Commit types as branch prefixes:
 | chore/    | Maintenance tasks                    |
 | revert/   | Reverting previous commit            |
 
-Keep branch name short (≤ 50 chars) yet informative.
+Keep branch names short (≤ 50 chars) yet informative.
 
-Examples:
-
-- `feat/parser-add-php-84-attributes`
-- `fix/ci-matrix-php-versions`
-- `chore/deps-bump-composer-installers-2-3`
-
-Do not push, pull, or rebase.
-
-### Step 3: Commit
-
-Create commits for ALL changes.
-
-**IMPORTANT:** Nothing should be left uncommitted. Group related changes into cohesive commits (each independently meaningful).
-
-Use Conventional Commits format:
+**Commit format:**
 
 - Keep titles short (≤ 72 chars), imperative, no trailing period
 - Body (optional): explain motivation, context
 - Use BREAKING CHANGE: for breaking changes
 
-Examples:
+Do not push, pull, or rebase.
 
-- `feat(parser): add support for PHP 8.4 attributes`
-- `fix(ci): correct matrix PHP versions in build workflow`
-- `chore(deps): bump composer/installers to ^2.3`
+### Step 5: Verify
 
-### Step 4: Verify
-
-Run `git status` again to confirm:
+Run `git status` to confirm:
 
 - Working tree is clean
 - No untracked files remain
 - No modified files remain
 
-If anything is left uncommitted, create additional commits until working tree is clean.
+If anything is left uncommitted, determine which group it belongs to and add additional commits.
 
-Do not push, pull, or rebase.
-
-### Step 5: Report
+### Step 6: Report
 
 Output using Commit Report format below.
 
@@ -141,19 +176,32 @@ Output using Commit Report format below.
 ```
 ## Commit Complete
 
-| Metric        | Value         |
-| ------------- | ------------- |
-| Branch        | {branch_name} |
-| Commits       | {count}       |
-| Files changed | {count}       |
+| Metric          | Value   |
+| --------------- | ------- |
+| Branches        | {count} |
+| Total commits   | {count} |
+| Total files     | {count} |
+| Current branch  | main    |
 
-### Commits Created
+### Branches Created
 
+#### {branch_name}
 - `{hash}`: {message}
+- Files: {file_list}
+
+#### {branch_name}
+- `{hash}`: {message}
+- Files: {file_list}
 
 ### Working Tree
 
 {Clean | Issues remaining}
+
+### Next Steps
+
+Run `/git push` on each branch to create PRs:
+- `git checkout {branch_1} && /git push`
+- `git checkout {branch_2} && /git push`
 ```
 
 ---
@@ -350,14 +398,31 @@ Output using Sync Report format below.
 
 Complete end-to-end workflow: commit → push → merge → sync.
 
+**Scope:** Ships the current branch only. For multi-branch workflows (from `/git commit` grouping), ship each branch separately or use `/git push` to create PRs for manual review.
+
 ### Step 1: Commit Phase
 
-Execute Subcommand: commit protocol:
+If on main with uncommitted changes:
 
-1. Identify all changes
-2. Create feature branch if on main
-3. Create commits for ALL changes
-4. Verify working tree is clean
+1. Analyze changes for grouping
+2. If multiple independent groups exist, present them and ask user:
+
+> **IMPORTANT**
+>
+> Do NOT proceed until user explicitly chooses an option.
+
+```
+Multiple independent change sets detected:
+- Group 1: {description} ({N} files)
+- Group 2: {description} ({N} files)
+
+How would you like to proceed?
+1. Ship all as one branch (faster, less granular)
+2. Ship first group only, leave others uncommitted
+3. Abort - run `/git commit` first to review groupings
+```
+
+If already on a feature branch, commit any uncommitted changes to current branch.
 
 ### Step 2: Push Phase
 
@@ -365,7 +430,7 @@ Execute Subcommand: push protocol:
 
 1. Push branch with tracking
 2. Check for existing PR
-3. Create draft PR if needed
+3. Create PR if needed
 
 ### Step 3: Merge Phase
 
@@ -407,6 +472,10 @@ Output using Ship Report format below.
 - **Commits:** {count}
 - **PR:** {url}
 - **Merged to:** main
+
+### Remaining Branches
+
+{List any unshipped branches from `/git commit` grouping, or "None"}
 ```
 
 ---
