@@ -1,12 +1,12 @@
 ---
-description: Release workflow (tag, changelog, push)
+description: Release workflow (changelog, tag, GitHub release)
 allowed-tools: Bash(git:*), Bash(gh:*), Read, Write, Edit, Glob
-model: haiku
+model: sonnet
 ---
 
 # Release Workflow Automation
 
-Automates version tagging and changelog management following semver and keepachangelog specifications.
+Automates version releases with changelog generation, Git tagging, and GitHub release creation following semver and keepachangelog specifications.
 
 ## Examples
 
@@ -14,19 +14,19 @@ Automates version tagging and changelog management following semver and keepacha
 
 **user:** "/release"
 
-**assistant:** "I'll increment the patch version, update the changelog, create an annotated tag, and push to origin."
+**assistant:** "I'll generate a changelog from commits, show it for your approval, then create a GitHub release with the new patch version."
 
 ### Example: Minor Release
 
 **user:** "/release minor"
 
-**assistant:** "I'll increment the minor version (reset patch to 0), update the changelog, tag, and push."
+**assistant:** "I'll generate a changelog, confirm it with you, then create a GitHub release with the new minor version."
 
 ### Example: Major Release
 
 **user:** "/release major"
 
-**assistant:** "I'll increment the major version (reset minor and patch to 0), update the changelog, tag, and push."
+**assistant:** "I'll generate a changelog for your review, then create a GitHub release with the new major version."
 
 ## Dispatch
 
@@ -203,18 +203,20 @@ First release.
 
 ### Step 5: Confirm
 
-**Always require explicit user confirmation before proceeding.**
+> **IMPORTANT**
+>
+> Do NOT commit, tag, or create any release until user explicitly approves the changelog.
 
-Present the release summary and ask for approval:
+Present the release summary and changelog for approval:
 
 ```
 ## Ready to Release
 
-| Field   | Value         |
-| ------- | ------------- |
+| Field   | Value          |
+| ------- | -------------- |
 | Current | v{old_version} |
-| New     | v{version}    |
-| Commits | {count}       |
+| New     | v{version}     |
+| Commits | {count}        |
 
 ### Changelog Preview
 
@@ -223,33 +225,47 @@ Present the release summary and ask for approval:
 ---
 
 Proceed with release? This will:
-1. Commit CHANGELOG
-2. Create annotated tag v{version}
-3. Push commit and tag to origin
+1. Update CHANGELOG file
+2. Commit changelog changes
+3. Create GitHub release v{version} with release notes
+4. Push to origin
+
+Type "yes" to proceed, or request changes to the changelog.
 ```
 
-Wait for explicit user confirmation (e.g., "yes", "proceed", "do it").
+**Wait for explicit user response:**
 
-If the user declines or requests changes, abort and provide guidance on how to adjust.
+- **"yes" / "proceed" / "looks good":** Continue to Step 6
+- **Changelog edit request:** Modify the changelog entry, present again
+- **"abort" / "cancel":** Stop without making any changes
+- **No response / unclear:** Ask for clarification, do not proceed
 
-### Step 6: Tag
+### Step 6: Commit Changelog
 
-Create an annotated tag with the changelog entry as the message:
+Commit the changelog update:
 
 ```bash
 git add CHANGELOG
 git commit -m "docs(changelog): add entry for v{version}"
-git tag -a "v{version}" -m "{changelog_entry}"
+git push origin HEAD
 ```
 
-### Step 7: Push
+### Step 7: Create GitHub Release
 
-Push the tag and commit to origin:
+Create a GitHub release with the changelog entry as release notes.
+
+Write the changelog entry to a temporary file for the release body:
 
 ```bash
-git push origin HEAD
-git push origin "v{version}"
+gh release create "v{version}" \
+  --title "v{version}" \
+  --notes-file /tmp/release-notes.md
 ```
+
+The `gh release create` command:
+- Creates the Git tag automatically
+- Creates the GitHub release with the tag
+- Adds the release notes from the changelog entry
 
 ### Step 8: Report
 
@@ -262,12 +278,12 @@ Output using Release Report format below.
 ```
 ## Release Complete
 
-| Metric   | Value         |
-| -------- | ------------- |
-| Version  | {version}     |
-| Tag      | v{version}    |
-| Commits  | {count}       |
-| Pushed   | Yes           |
+| Metric      | Value                                         |
+| ----------- | --------------------------------------------- |
+| Version     | {version}                                     |
+| Tag         | v{version}                                    |
+| Commits     | {count}                                       |
+| Release URL | https://github.com/{owner}/{repo}/releases/tag/v{version} |
 
 ### Changelog Entry
 
@@ -280,12 +296,14 @@ Output using Release Report format below.
 
 - Use semantic versioning (MAJOR.MINOR.PATCH)
 - Follow keepachangelog format for entries
-- Create annotated tags with release notes
-- Commit changelog before tagging
+- Always confirm changelog with user before releasing
+- Create GitHub releases (not just tags) with release notes
+- Commit changelog before creating the release
 
 ## Constraints
 
 - Never create pre-release versions (alpha, beta, rc)
 - Never force push tags
-- Never modify existing tags
+- Never modify existing tags or releases
 - Do not skip the changelog update
+- Do not proceed without explicit user confirmation
