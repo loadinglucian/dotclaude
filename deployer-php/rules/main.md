@@ -12,6 +12,8 @@ We're building DeployerPHP, a set of command-line interface (CLI) tools for prov
 
 ### Architecture
 
+Update and maintain the Architecture section in `.claude/rules/main.md` as you make changes or make discoveries that are not immediately obvious and should be documented to figure things out easier in the future:
+
 ```mermaid
 flowchart TD
     bin/deployer --> Container --> SymfonyApp --> Commands
@@ -44,6 +46,7 @@ app/
 │   └── Valkey/        # Valkey service control
 ├── Services/          # Business logic
 │   ├── Aws/           # AWS API wrapper
+│   ├── Cf/            # Cloudflare API wrapper
 │   └── Do/            # DigitalOcean API wrapper
 ├── Repositories/      # Inventory access
 ├── DTOs/              # Readonly data objects
@@ -51,18 +54,9 @@ app/
 ├── Contracts/         # BaseCommand
 ├── Enums/             # Distribution enums
 ├── Exceptions/        # Custom exceptions
-├── Docs/              # Documentation website
-│   ├── DocsController.php     # Request handling, template rendering
-│   ├── MarkdownParser.php     # Markdown → HTML with GFM, callouts
-│   ├── NavigationBuilder.php  # Sidebar nav from README TOC
-│   └── TocExtractor.php       # "On This Page" heading extraction
 ├── Container.php      # DI auto-wiring
 └── SymfonyApp.php     # CLI registration
 playbooks/             # Remote bash scripts
-public/                # Documentation website (self-contained)
-├── index.php          # Router and entry point
-└── css/
-    └── app.css        # Prose, callouts, dark mode styles
 ```
 
 | Layer        | Purpose                         | I/O         |
@@ -74,7 +68,6 @@ public/                # Documentation website (self-contained)
 | Builders     | Centralized DTO instantiation   | No          |
 | DTOs         | Immutable readonly data objects | No          |
 | playbooks/   | Remote server provisioning      | Via SSH     |
-| Docs/        | Documentation website rendering | Yes (HTTP)  |
 
 **Key Classes:**
 
@@ -96,9 +89,9 @@ public/                # Documentation website (self-contained)
 - Php (3): restart, start, stop
 - Postgresql (4): install, restart, start, stop
 - Redis (4): install, restart, start, stop
-- Scaffold (4): ai, crons, hooks, supervisors
+- Scaffold (2): ai, scripts
 - Server (8): add, delete, firewall, info, install, logs, run, ssh
-- Site (8): create, delete, deploy, https, rollback, shared:pull, shared:push, ssh
+- Site (9): create, delete, deploy, https, rollback, shared:list, shared:pull, shared:push, ssh
 - Supervisor (6): create, delete, restart, start, stop, sync
 - Valkey (4): install, restart, start, stop
 
@@ -108,14 +101,11 @@ public/                # Documentation website (self-contained)
 flowchart LR
     Commands --> SshService --> phpseclib3
     Commands --> AwsService --> AWS-API
+    Commands --> CfService --> CF-API
     Commands --> DoService --> DO-API
     Commands --> GitService --> git-cli
     Commands --> IoService --> laravel-prompts
 ```
-
-**Docs Website:**
-
-Self-contained documentation site that parses `README.md` and `docs/*.md` files. Run locally with `php -S localhost:8000 -t public/`. Built with league/commonmark for Markdown parsing, Tailwind CSS (CDN) for styling, Alpine.js for interactivity, and Prism.js for syntax highlighting. Supports dark mode, responsive layout, and GitHub-style callouts (`[!NOTE]`, `[!TIP]`, etc.).
 
 ### Maintain
 
