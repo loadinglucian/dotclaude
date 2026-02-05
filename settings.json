@@ -30,12 +30,30 @@
       "Bash(git reset --hard:*)"
     ],
     "deny": [
-      "Read(auth.json)",
-      "Edit(auth.json)",
-      "Write(auth.json)",
-      "Read(.env**)",
-      "Edit(.env**)",
-      "Write(.env**)"
+      "Read(**/auth.json)",
+      "Edit(**/auth.json)",
+      "Write(**/auth.json)",
+      "Glob(**/auth.json)",
+      "Grep(**/auth.json)",
+      "Bash(*auth.json*)",
+      "Read(**/.env*)",
+      "Edit(**/.env*)",
+      "Write(**/.env*)",
+      "Glob(**/.env*)",
+      "Grep(**/.env*)",
+      "Bash(*.env*)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Write(~/.ssh/**)",
+      "Glob(~/.ssh/**)",
+      "Grep(~/.ssh/**)",
+      "Bash(*.ssh*)",
+      "Read(~/.aws/**)",
+      "Edit(~/.aws/**)",
+      "Write(~/.aws/**)",
+      "Glob(~/.aws/**)",
+      "Grep(~/.aws/**)",
+      "Bash(*.aws*)"
     ]
   }
 }

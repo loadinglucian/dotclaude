@@ -19,7 +19,7 @@ Rules for GitHub Actions workflows, reusable actions, and CI/CD configuration in
 | Category | Trigger | Timeout | Purpose |
 |----------|---------|---------|---------|
 | Quality Gates | `pull_request` | 3min | Fast feedback on PR quality |
-| Integration Tests | `push` to main/ci/** | 20-30min | Real-world testing |
+| Integration Tests | `pull_request` | 20-30min | Real-world testing |
 | Automation | Various | N/A | Dependabot, Claude assistant |
 
 **Quality Gate Workflows:**
@@ -83,7 +83,7 @@ All PHP workflows use the local composite action for consistent setup:
 
 **Secrets (sensitive, encrypted):**
 
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
 - `DO_API_TOKEN`
 - `CF_API_TOKEN`
 - `SSH_PRIVATE_KEY_B64` (base64-encoded SSH key)
@@ -94,7 +94,7 @@ All PHP workflows use the local composite action for consistent setup:
 
 - `AWS_TEST_AMI`, `AWS_TEST_KEY_PAIR`, `AWS_TEST_VPC`, `AWS_TEST_SUBNET`
 - `AWS_TEST_HOSTED_ZONE`, `AWS_TEST_DOMAIN`
-- `DO_TEST_SSH_KEY_ID`, `DO_TEST_REGION`, `DO_TEST_IMAGE`, `DO_TEST_VPC_UUID`
+- `DO_TEST_SSH_KEY_ID`, `DO_TEST_REGION`, `DO_TEST_SIZE`, `DO_TEST_IMAGE`, `DO_TEST_VPC_UUID`
 - `DO_TEST_DOMAIN`, `CF_TEST_DOMAIN`
 
 ## Examples
@@ -138,10 +138,7 @@ permissions:
   contents: read
 
 on:
-  push:
-    branches:
-      - main
-      - 'ci/**'
+  pull_request:
 
 jobs:
   vm-tests:
@@ -168,21 +165,44 @@ jobs:
         run: ./bats.sh ci vm ${{ matrix.distro }}
 ```
 
-### Example: Cloud Test with Secrets
+### Example: Cloud Test Job-Level Env Vars
+
+Cloud test credentials and config are defined at **job level** (not step level), so all steps share them:
 
 ```yaml
-- name: Run ${{ matrix.provider }} tests
-  env:
-    CI: "true"
-    # Secrets for authentication
-    AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-    AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-    DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
-    # Variables for infrastructure config
-    AWS_TEST_AMI: ${{ vars.AWS_TEST_AMI }}
-    DO_TEST_REGION: ${{ vars.DO_TEST_REGION }}
-  run: ./bats.sh ci cloud ${{ matrix.provider }}
+jobs:
+  cloud-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      BATS_RUN_SUFFIX: ${{ github.run_id }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_TEST_AMI: ${{ vars.AWS_TEST_AMI }}
+      DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+      # ... all provider vars
+    steps:
+      - run: ./bats.sh ci cloud ${{ matrix.provider }}
 ```
+
+### Run-Scoped Resource Isolation
+
+Cloud tests use `BATS_RUN_SUFFIX` (from `github.run_id`) to make resource names unique per CI run:
+
+- **Server names:** `deployer-bats-aws-{SUFFIX}`, `deployer-bats-do-{SUFFIX}`
+- **DNS records:** `r{SUFFIX}`, `www-r{SUFFIX}` (e.g., `r123456.deployeraws.eu`)
+- **SSH keys:** Named after the server (same suffix)
+
+This enables parallel CI runs without resource collisions.
+
+### Backstop Cleanup
+
+Cloud tests use a two-tier `if: always()` cleanup step after the test run:
+
+1. **Tier 1 — Deployer CLI:** Attempts cleanup through normal deployer commands
+2. **Tier 2 — Raw cloud CLI:** Falls back to `aws` CLI / DO API `curl` if Deployer itself is broken
+
+This is intentionally duplicated inline (not shared from BATS helpers) so cleanup works even if the helper code is the source of failure.
 
 ### Example: Adding a New Quality Gate
 
@@ -234,7 +254,7 @@ strategy:
 ### Workflow Patterns
 
 - Quality gates: 3-minute timeout, PR trigger, `ubuntu-latest`
-- Integration tests: 20-30 minute timeout, push trigger, `ubuntu-24.04`
+- Integration tests: 20-30 minute timeout, PR trigger, `ubuntu-24.04`
 - Always use `concurrency` to cancel superseded runs
 - Matrix jobs use `fail-fast: false` for comprehensive coverage
 
@@ -256,11 +276,10 @@ group: bats-cloud-${{ matrix.provider }}-${{ github.ref }}
 - Dependabot automerge: `pull-requests: write`, `contents: write`
 - Claude assistant: `contents: read`, `pull-requests: write`, `issues: read`, `id-token: write`, `actions: read`
 
-### Branch Triggers
+### Triggers
 
-- Quality gates: `pull_request` only
-- Integration tests: `push` to `main` and `ci/**`
-- The `ci/**` pattern allows testing workflow changes before merging
+- Quality gates: `pull_request`
+- Integration tests: `pull_request`
 
 ### Environment Files
 
