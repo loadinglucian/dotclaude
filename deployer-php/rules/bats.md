@@ -83,6 +83,27 @@ VM tests run against all distros sequentially. Each distro has its own VM and SS
 | debian12 | 2223 | deployer-test-debian12 |
 | debian13 | 2225 | deployer-test-debian13 |
 
+### Run-Scoped Resource Isolation (Cloud)
+
+Cloud tests use `BATS_RUN_SUFFIX` to make all resource names unique per run, enabling safe parallel CI execution.
+
+**Source:** Last 6 chars of `GITHUB_RUN_ID` in CI, or shell PID (`$$`) locally.
+
+**Run-scoped variables (cloud-helpers.bash):**
+
+| Variable | Pattern | Example |
+|----------|---------|---------|
+| `AWS_TEST_SERVER_NAME` | `deployer-bats-aws-{SUFFIX}` | `deployer-bats-aws-123456` |
+| `AWS_TEST_KEY_NAME` | `deployer-bats-aws-{SUFFIX}` | `deployer-bats-aws-123456` |
+| `AWS_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
+| `AWS_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+| `DO_TEST_SERVER_NAME` | `deployer-bats-do-{SUFFIX}` | `deployer-bats-do-123456` |
+| `DO_TEST_KEY_NAME` | `deployer-bats-do-{SUFFIX}` | `deployer-bats-do-123456` |
+| `DO_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
+| `DO_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+| `CF_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
+| `CF_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+
 ### Commands
 
 ```bash
@@ -169,9 +190,14 @@ BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
 **Cloud Cleanup (cloud-helpers.bash):**
 
 - `aws_cleanup_test_key` - Remove AWS test SSH key
-- `aws_cleanup_test_server` - Remove AWS test server from inventory
+- `aws_cleanup_test_server` - Remove AWS test server and cloud instance
+- `aws_cleanup_test_dns` - Remove Route53 run-scoped A records
+- `aws_cleanup_all` - Full AWS cleanup (server → DNS → CF DNS → site → key)
 - `do_cleanup_test_key` - Remove DO test SSH key
-- `do_cleanup_test_server` - Remove DO test server from inventory
+- `do_cleanup_test_server` - Remove DO test server and droplet
+- `do_cleanup_test_dns` - Remove DO DNS run-scoped A records
+- `do_cleanup_all` - Full DO cleanup (server → DNS → site → key)
+- `cf_cleanup_test_dns` - Remove Cloudflare run-scoped A records
 - `do_find_key_id_by_name "name"` - Find DO key ID by name
 - `do_extract_key_id_from_output "output"` - Extract key ID from command output
 
@@ -252,8 +278,13 @@ setup_file() {
         skip "AWS credentials not configured"
     fi
 
-    # Clean up any leftover test artifacts
-    aws_cleanup_test_key
+    # Clean up any leftover resources from previous failed runs
+    aws_cleanup_all
+}
+
+teardown_file() {
+    # Clean up all resources if any test failed mid-run
+    aws_cleanup_all
 }
 
 setup() {
@@ -367,5 +398,5 @@ setup() {
 - Input validation and failure-path tests belong in PHP unit tests
 - Each distro has isolated VM instance and SSH port
 - Interactive-only behavior cannot be tested in BATS
-- Cloud tests must skip gracefully when credentials unavailable
-- Use `setup_file()` for one-time cleanup, `setup()` for per-test credential checks
+- Cloud tests skip gracefully when provider credentials unavailable (AWS/DO), but all credentials including CF are required in CI
+- Use `setup_file()` for preventive cleanup and `teardown_file()` for reactive cleanup, `setup()` for per-test credential checks
