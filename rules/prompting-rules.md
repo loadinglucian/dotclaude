@@ -1,5 +1,5 @@
 ---
-paths: .claude/**, agents/**/*.md, commands/**/*.md, rules/**/*.md, skills/**/*.md
+paths: .agents/**, .claude/**, .codex/**, agents/**/*.md, commands/**/*.md, rules/**/*.md, skills/**/*.md
 ---
 
 # Prompt Engineering Rules
@@ -19,18 +19,18 @@ Markdown headers and formatting provide semantic structure that's both human-rea
 
 **Standard sections:**
 
-| Section | Purpose |
-|---------|---------|
-| `## Context` | Background information |
-| `## Instructions` | Task directives |
-| `## Examples` | Container for example subsections |
-| `### Example: {name}` | Single named example |
-| `## Protocol` | Multi-step execution workflow |
-| `### Step N: {name}` | Named step within protocol |
-| `## {Name} Report` | Structured output template (as code block) |
-| `## Standards` | Quality requirements |
-| `## Constraints` | Guardrails and limitations |
-| `> **IMPORTANT**` | Critical information blockquote |
+| Section               | Purpose                                    |
+| --------------------- | ------------------------------------------ |
+| `## Context`          | Background information                     |
+| `## Instructions`     | Task directives                            |
+| `## Examples`         | Container for example subsections          |
+| `### Example: {name}` | Single named example                       |
+| `## Protocol`         | Multi-step execution workflow              |
+| `### Step N: {name}`  | Named step within protocol                 |
+| `## {Name} Report`    | Structured output template (as code block) |
+| `## Standards`        | Quality requirements                       |
+| `## Constraints`      | Guardrails and limitations                 |
+| `> **IMPORTANT**`     | Critical information blockquote            |
 
 ## Information Architecture
 
@@ -69,7 +69,7 @@ Sentiment: Negative
 1. Analyze the documents above
 2. Focus on X, Y, Z
 
-What are the key findings?  <!-- Query last -->
+What are the key findings? <!-- Query last -->
 ```
 
 ## Examples (Multishot)
@@ -109,19 +109,21 @@ Priority: Medium
 
 **For code examples with correctness labels:**
 
-```markdown
+````markdown
 ### Example: Correct DI Usage
 
 ```php
 $result = $container->build(Service::class);
 ```
+````
 
 ### Example: Wrong (Breaks DI)
 
 ```php
 $result = new Service(new Dependency());  // breaks DI
 ```
-```
+
+````
 
 ## Chain of Thought
 
@@ -137,7 +139,7 @@ Think before answering:
 2. List possible approaches
 3. Evaluate trade-offs
 4. Select and justify your recommendation
-```
+````
 
 **Structured:** Request specific output sections
 
@@ -312,26 +314,26 @@ Template for `.claude/agents/` and `.claude/commands/` files.
 
 Agents include usage examples in the description field (matching Anthropic agent builder pattern). Use `\n` for newlines since YAML frontmatter doesn't support literal newlines.
 
-````yaml
+```yaml
 ---
-name: {agent-name}
+name: { agent-name }
 description: "{Purpose description}\n\nExamples:\nuser: \"{example input}\"\nassistant: \"{expected response}\"\n\nuser: \"{another input}\"\nassistant: \"{another response}\""
 model: inherit
 color: cyan
 ---
-````
+```
 
 ### Command Frontmatter
 
 Commands have examples in the body (not in description).
 
-````yaml
+```yaml
 ---
-description: {One-line description of purpose and when to use}
-allowed-tools: {tool list}
+description: { One-line description of purpose and when to use }
+allowed-tools: { tool list }
 model: inherit
 ---
-````
+```
 
 ### Body Structure
 
@@ -375,7 +377,7 @@ Output using {Report Name} format below.
 
 **For commands** (include examples in body):
 
-````markdown
+```markdown
 # {Role Title}
 
 {Description}
@@ -391,7 +393,7 @@ Output using {Report Name} format below.
 ## Protocol
 
 {Same structure as agents...}
-````
+```
 
 ### Protocol Pattern
 
@@ -439,23 +441,23 @@ Choose the appropriate model based on task complexity:
 
 Fast, cost-efficient tasks that follow templates or run commands:
 
-| Pattern | Examples |
-|---------|----------|
-| **Tool runners** | Linters, formatters, build tools |
-| **Template transformers** | Tone adjustment, format conversion |
-| **Pure orchestrators** | Spawning other agents without analysis |
-| **Procedural workflows** | Git commands, file operations |
+| Pattern                   | Examples                               |
+| ------------------------- | -------------------------------------- |
+| **Tool runners**          | Linters, formatters, build tools       |
+| **Template transformers** | Tone adjustment, format conversion     |
+| **Pure orchestrators**    | Spawning other agents without analysis |
+| **Procedural workflows**  | Git commands, file operations          |
 
 ### Use `model: inherit` (Sonnet/Opus)
 
 Tasks requiring reasoning, analysis, or judgment:
 
-| Pattern | Examples |
-|---------|----------|
-| **Static analysis** | Bug detection, security review |
-| **Code understanding** | Schematics, documentation |
-| **Decision making** | Commit message writing, PR triage |
-| **Complex synthesis** | Combining multiple sources |
+| Pattern                | Examples                          |
+| ---------------------- | --------------------------------- |
+| **Static analysis**    | Bug detection, security review    |
+| **Code understanding** | Schematics, documentation         |
+| **Decision making**    | Commit message writing, PR triage |
+| **Complex synthesis**  | Combining multiple sources        |
 
 ### Sub-Agent Pattern
 
