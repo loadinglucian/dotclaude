@@ -95,18 +95,18 @@ Alternatively, validation rules may be specified as arrays instead of a
 single `|` delimited string:
 ```
 
-### Example: Callout Note
+### Example: Callout Info
 
 ```markdown
-> [!NOTE]
+> [!INFO]
 > Blade's `{{ }}` echo statements are automatically sent through PHP's
 > `htmlspecialchars` function to prevent XSS attacks.
 ```
 
-### Example: Callout Warning
+### Example: Callout Important
 
 ```markdown
-> [!WARNING]
+> [!IMPORTANT]
 > Be very careful when echoing content that is supplied by users of your
 > application. You should typically use the escaped syntax to prevent attacks.
 ```
@@ -388,21 +388,21 @@ Link to related documentation using these patterns:
 
 ### Callouts
 
-**NOTE** - Additional helpful information:
+**INFO** - Additional helpful information:
 
 ```markdown
-> [!NOTE]
+> [!INFO]
 > Helpful context or tips that enhance understanding.
 ```
 
-**WARNING** - Important cautions:
+**IMPORTANT** - Critical cautions:
 
 ```markdown
-> [!WARNING]
+> [!IMPORTANT]
 > Critical information about potential issues or security concerns.
 ```
 
-Use callouts sparingly - one or two per major section maximum.
+Use callouts sparingly - one or two per major section maximum. Never place two identical callout types consecutively.
 
 ### Technical Explanations
 
@@ -460,3 +460,5 @@ Fix any formatting issues before committing.
 - Never use generic example names (Foo, Bar, Thing, Item)
 - Never skip the introduction pattern - every doc needs context first
 - Never use em-dashes (—) - use commas, parentheses, or colons instead
+- Never use callout types other than `[!INFO]` and `[!IMPORTANT]`
+- Never place two identical callout types consecutively (`[!INFO]` followed immediately by `[!INFO]`, etc.)

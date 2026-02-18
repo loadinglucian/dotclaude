@@ -104,3 +104,24 @@ Spawn `linting-agent` via Task tool to auto-detect and run project linters.
 - Never deviate from established patterns without documentation
 - Never skip protocol steps - they are mandatory checkpoints
 - Scope limited to code files (eg. `*.php`, `*.sh`, `*.js`, `*.ts`, etc.)
+
+## Restricted Files — Do Not Access
+
+You MUST NOT read, write, edit, search, grep, cat, or interact with the following files and directories in any way. These contain sensitive credentials and secrets. This applies to all tools including shell commands.
+
+### Blocked patterns
+
+- `**/auth.json` — Authentication credentials
+- `**/.env` and `**/.env.*` — Environment variable files (`.env`, `.env.local`, `.env.production`, etc.)
+- `~/.ssh/**` — SSH keys and configuration
+- `~/.aws/**` — AWS credentials and configuration
+
+### Rules
+
+- Never try to read or look for environment variables being set
+- Never read or display contents of these files
+- Never write to or modify these files
+- Never include these files in grep, find, rg, cat, head, tail, or any shell command
+- Never reference these files in code suggestions or outputs
+- If a task requires accessing these files, stop and ask the user to handle it manually
+- Do not attempt to work around these restrictions
