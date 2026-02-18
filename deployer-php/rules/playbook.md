@@ -13,6 +13,7 @@ Playbooks are idempotent, non-interactive bash scripts that execute server tasks
 > - `export DEBIAN_FRONTEND=noninteractive`
 > - Validate ALL `DEPLOYER_*` variables before any work
 > - NEVER use `eval`
+> - Prefer OS-native packages; use third-party repos only when the package is unavailable
 
 ## Context
 
@@ -21,7 +22,7 @@ Playbooks are idempotent, non-interactive bash scripts that execute server tasks
 All variables use `DEPLOYER_` prefix:
 
 - `DEPLOYER_OUTPUT_FILE` - YAML output path (always required)
-- `DEPLOYER_DISTRO` - Distribution: `ubuntu|debian`
+- `DEPLOYER_DISTRO` - Distribution: `ubuntu`
 - `DEPLOYER_PERMS` - Permissions: `root|sudo|none`
 
 ### Available Helpers
@@ -128,7 +129,7 @@ Default to built-in rotation. Only create custom configs when:
 
 #
 
-# {Playbook Name} Playbook - Ubuntu/Debian Only
+# {Playbook Name} Playbook - Ubuntu Only
 
 #
 
@@ -152,7 +153,7 @@ Default to built-in rotation. Only create custom configs when:
 
 # DEPLOYER_OUTPUT_FILE - Output file path
 
-# DEPLOYER_DISTRO - Exact distribution: ubuntu|debian
+# DEPLOYER_DISTRO - Exact distribution: ubuntu
 
 # DEPLOYER_PERMS - Permissions: root|sudo|none
 
@@ -317,22 +318,12 @@ echo "→ Creating directory..."
 echo "→ Installing package..."
 ```
 
-### Example: Distribution Branch
+### Example: Package Installation
 
 ```bash
-# When distributions differ
-case $DEPLOYER_DISTRO in
-    ubuntu)
-        distro_packages=(software-properties-common)
-        ;;
-    debian)
-        distro_packages=(apt-transport-https lsb-release)
-        ;;
-esac
+# Install packages (Ubuntu only)
+local packages=(software-properties-common curl zip unzip)
 
-# Universal commands (no branching needed)
-
-run_cmd apt-get update -q
 apt_get_with_retry install -y -q "${packages[@]}"
 ```
 

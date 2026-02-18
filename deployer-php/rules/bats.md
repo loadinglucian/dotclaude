@@ -22,7 +22,6 @@ BATS tests are a "test drive around the track" - proving the system works end-to
 
 - Test commands complete successfully with valid inputs
 - Verify side effects (files created, services running, users exist)
-- Empty-state tests are OK (graceful UX when inventory is empty)
 
 **Rationale:**
 
@@ -39,9 +38,7 @@ tests/bats/
 ├── cloud-aws.bats           # AWS provisioning tests (no VM)
 ├── cloud-do.bats            # DigitalOcean provisioning tests (no VM)
 ├── lima/
-│   ├── ubuntu24.yaml        # Ubuntu 24.04 VM config
-│   ├── debian12.yaml        # Debian 12 Bookworm VM config
-│   └── debian13.yaml        # Debian 13 Trixie VM config
+│   └── ubuntu24.yaml        # Ubuntu 24.04 VM config
 ├── lib/
 │   ├── helpers.bash         # Assertions and test utilities
 │   ├── cloud-helpers.bash   # Cloud provider credential checks and cleanup
@@ -60,34 +57,38 @@ tests/bats/
 | VM | `vm.bats` | Lima VMs, SSH access | `./bats.sh run vm` |
 | Cloud | `cloud-aws.bats`, `cloud-do.bats` | Provider API credentials | `./bats.sh run cloud` |
 
-**VM Tests:**
+**VM Tests** — server management and service installations:
 
-- Run against Lima VMs simulating real servers
-- Test server management commands (add, install, deploy, etc.)
+- Server lifecycle: add, delete, info, firewall, logs, run, ssh
+- Service installs: mariadb, postgresql, redis, memcached
+- Runs against Lima VMs via SSH
 - Require Lima installed locally
 
-**Cloud Tests:**
+**Cloud Tests** — cloud provisioning and site lifecycle:
 
-- Run against real cloud provider APIs (AWS, DigitalOcean)
-- Test provisioning, DNS, and key management commands
-- No VM required - pure API interaction
-- Skip automatically if credentials not available
+- Cloud provider integration: provision, DNS, key management
+- Site lifecycle: create, shared:{push,list,pull}, deploy, dns:check, https
+- HTTP verification of deployed sites
+- Runs against real cloud APIs (AWS, DigitalOcean, Cloudflare)
+- Fail with diagnostics if credentials not configured (no silent skips)
 
-### Multi-Distro Testing (VM)
+### Per-Suite Inventory Isolation
 
-VM tests run against all distros sequentially. Each distro has its own VM and SSH port:
+Each BATS test file gets its own inventory file (e.g., `cloud-aws.yml`, `vm-ubuntu24.yml`), created automatically by `helpers.bash`. This prevents test suites from interfering with each other and enables parallel execution. VM tests append the distro via `BATS_INVENTORY_SUFFIX` (set by `bats.sh`). Both VM and cloud `teardown_file()` clean up their inventory with `rm -f "$TEST_INVENTORY"`.
+
+### VM Testing
+
+VM tests run against Ubuntu. Each distro has its own VM and SSH port:
 
 | Distro   | Port | VM Instance            |
 | -------- | ---- | ---------------------- |
-| ubuntu24 | 2222 | deployer-test-ubuntu24 |
-| debian12 | 2223 | deployer-test-debian12 |
-| debian13 | 2225 | deployer-test-debian13 |
+| ubuntu24 | 2224 | deployer-test-ubuntu24 |
 
 ### Run-Scoped Resource Isolation (Cloud)
 
 Cloud tests use `BATS_RUN_SUFFIX` to make all resource names unique per run, enabling safe parallel CI execution.
 
-**Source:** Last 6 chars of `GITHUB_RUN_ID` in CI, or shell PID (`$$`) locally.
+**Source:** Computed once in `bats.sh` before invoking BATS. CI: last 6 chars of `BATS_RUN_SUFFIX` env var (set from `github.run_id`). Local: `bats.sh` PID (`$$`). `cloud-helpers.bash` inherits the value; it does not recompute it.
 
 **Run-scoped variables (cloud-helpers.bash):**
 
@@ -96,13 +97,24 @@ Cloud tests use `BATS_RUN_SUFFIX` to make all resource names unique per run, ena
 | `AWS_TEST_SERVER_NAME` | `deployer-bats-aws-{SUFFIX}` | `deployer-bats-aws-123456` |
 | `AWS_TEST_KEY_NAME` | `deployer-bats-aws-{SUFFIX}` | `deployer-bats-aws-123456` |
 | `AWS_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
-| `AWS_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+| `AWS_TEST_SITE_DOMAIN` | `r{SUFFIX}.{zone}` | `r123456.deployeraws.eu` |
 | `DO_TEST_SERVER_NAME` | `deployer-bats-do-{SUFFIX}` | `deployer-bats-do-123456` |
 | `DO_TEST_KEY_NAME` | `deployer-bats-do-{SUFFIX}` | `deployer-bats-do-123456` |
 | `DO_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
-| `DO_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+| `DO_TEST_SITE_DOMAIN` | `r{SUFFIX}.{zone}` | `r123456.deployerdo.eu` |
 | `CF_TEST_DNS_ROOT` | `r{SUFFIX}` | `r123456` |
-| `CF_TEST_DNS_WWW` | `www-r{SUFFIX}` | `www-r123456` |
+
+### Entry Points
+
+**`bats.sh`** is the test runner script at the project root. It handles VM lifecycle (Lima), interactive menus, CI mode, and resource isolation. All BATS test execution flows through this script.
+
+**Composer scripts** (`composer.json`) provide convenient aliases:
+
+| Composer Script | Equivalent | Description |
+|----------------|------------|-------------|
+| `composer bats` | `./bats.sh run` | Run tests (interactive menu) |
+| `composer bats:start` | `./bats.sh start` | Start Lima VMs |
+| `composer bats:stop` | `./bats.sh stop` | Stop Lima VMs |
 
 ### Commands
 
@@ -112,7 +124,7 @@ Cloud tests use `BATS_RUN_SUFFIX` to make all resource names unique per run, ena
 
 # Direct category (prompts for target)
 ./bats.sh run cloud          # Prompts for provider: all, aws, do
-./bats.sh run vm             # Prompts for distro: all, ubuntu24, debian12, debian13
+./bats.sh run vm             # Prompts for distro: all, ubuntu24
 
 # Direct test file
 ./bats.sh run cloud-aws      # Run AWS cloud tests directly
@@ -123,7 +135,7 @@ CI=true ./bats.sh ci cloud aws      # Run AWS cloud tests
 CI=true ./bats.sh ci cloud do       # Run DO cloud tests
 CI=true ./bats.sh ci cloud all      # Run all cloud tests
 CI=true ./bats.sh ci vm ubuntu24    # Run VM tests on ubuntu24
-CI=true ./bats.sh ci vm debian12    # Run VM tests on debian12
+CI=true ./bats.sh ci vm ubuntu24    # Run VM tests on ubuntu24
 
 # VM management
 ./bats.sh start [distro]     # Start VMs (all if no distro)
@@ -134,6 +146,52 @@ CI=true ./bats.sh ci vm debian12    # Run VM tests on debian12
 
 # Debug mode
 BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
+```
+
+### Running Tests
+
+**Always use `bats.sh` as the entry point.** It manages VM lifecycle, sets env vars, and ensures isolation.
+
+**Full suite (recommended for CI and final validation):**
+
+```bash
+# Start VM, run all VM tests on a distro, stop VM
+CI=true ./bats.sh ci vm ubuntu24
+
+# Interactive: prompts for category and target
+./bats.sh run vm
+```
+
+**Single test filtering (for quick iteration during development):**
+
+`bats.sh` does not support `--filter`. To run a single test, start the VM separately, then invoke `bats` directly with the required env vars:
+
+```bash
+# 1. Start the VM (only needed once)
+./bats.sh start ubuntu24
+
+# 2. Run a single test by name (BATS_DISTRO and BATS_INVENTORY_SUFFIX are required)
+BATS_DISTRO=ubuntu24 BATS_INVENTORY_SUFFIX=ubuntu24 \
+  bats --print-output-on-failure --filter "mysql:install saves credentials" tests/bats/vm.bats
+
+# 3. Stop the VM when done
+./bats.sh stop ubuntu24
+```
+
+| Env Var | Purpose | Required |
+|---------|---------|----------|
+| `BATS_DISTRO` | Selects SSH port from `DISTRO_PORTS` map | Yes (VM tests) |
+| `BATS_INVENTORY_SUFFIX` | Isolates inventory file per distro | Yes (VM tests) |
+| `BATS_DEBUG=1` | Enables `debug_output()` verbose logging | No |
+
+**Cloud tests (no VM needed):**
+
+```bash
+./bats.sh run cloud-aws       # Run AWS cloud tests
+./bats.sh run cloud-do        # Run DO cloud tests
+
+# Filter a single cloud test
+bats --print-output-on-failure --filter "aws:key:add" tests/bats/cloud-aws.bats
 ```
 
 ### Available Helpers
@@ -152,7 +210,7 @@ BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
 
 **Execution (helpers.bash):**
 
-- `run_deployer cmd --opt` - Run deployer with test inventory
+- `run_deployer cmd --opt` - Run deployer with test inventory and `--no-ansi`
 - `run_deployer_success cmd` - Run and assert success
 - `run_deployer_failure cmd` - Run and assert failure
 - `debug_output` - Print output when BATS_DEBUG=1
@@ -162,7 +220,6 @@ BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
 
 - `reset_inventory` - Empty inventory
 - `add_test_server [name]` - Add test server to inventory
-- `add_test_site "domain"` - Add server + site to inventory
 - `inventory_has_server "name"` - Check server exists
 - `inventory_has_site "domain"` - Check site exists
 
@@ -179,6 +236,11 @@ BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
 - `lima_is_running` - Check if VM is running
 - `lima_logs [lines]` - Get VM system logs
 
+**Fail-Fast (cloud-helpers.bash):**
+
+- `cloud_mark_failed` - Write sentinel file when test fails (call from `teardown()`)
+- `cloud_check_failed` - Skip if a previous test failed (call from `setup()`)
+
 **Cloud Credentials (cloud-helpers.bash):**
 
 - `aws_credentials_available` - Check AWS env vars set
@@ -186,18 +248,27 @@ BATS_DEBUG=1 ./bats.sh run   # Enable verbose debug output
 - `cf_credentials_available` - Check Cloudflare API token set
 - `aws_provision_config_available` - Check full AWS config for provisioning
 - `do_provision_config_available` - Check full DO config for provisioning
+- `require_aws_credentials` - Fail with diagnostics if AWS credentials missing
+- `require_aws_provision_config` - Fail with diagnostics if AWS provisioning config incomplete
+- `require_cf_credentials` - Fail with diagnostics if Cloudflare credentials missing
+- `require_do_credentials` - Fail with diagnostics if DO credentials missing
+- `require_do_provision_config` - Fail with diagnostics if DO provisioning config incomplete
 
 **Cloud Cleanup (cloud-helpers.bash):**
 
 - `aws_cleanup_test_key` - Remove AWS test SSH key
 - `aws_cleanup_test_server` - Remove AWS test server and cloud instance
-- `aws_cleanup_test_dns` - Remove Route53 run-scoped A records
-- `aws_cleanup_all` - Full AWS cleanup (server → DNS → CF DNS → site → key)
+- `aws_cleanup_test_dns` - Remove Route53 run-scoped A records (CLI)
+- `aws_cleanup_test_dns_raw` - Remove Route53 run-scoped A records (raw AWS CLI safety net)
+- `aws_cleanup_all` - Full AWS cleanup (server → DNS → DNS raw → site → key)
 - `do_cleanup_test_key` - Remove DO test SSH key
 - `do_cleanup_test_server` - Remove DO test server and droplet
-- `do_cleanup_test_dns` - Remove DO DNS run-scoped A records
-- `do_cleanup_all` - Full DO cleanup (server → DNS → site → key)
-- `cf_cleanup_test_dns` - Remove Cloudflare run-scoped A records
+- `do_cleanup_test_dns` - Remove DO DNS run-scoped A records (CLI)
+- `do_cleanup_test_dns_raw` - Remove DO DNS run-scoped A records (raw DO API safety net)
+- `do_cleanup_all` - Full DO cleanup (server → DNS → DNS raw → site → key)
+- `cf_cleanup_test_dns` - Remove Cloudflare run-scoped A records (CLI)
+- `cf_cleanup_test_dns_raw` - Remove Cloudflare run-scoped A records (raw CF API safety net)
+- `cf_cleanup_all` - Full CF cleanup (DNS → DNS raw)
 - `do_find_key_id_by_name "name"` - Find DO key ID by name
 - `do_extract_key_id_from_output "output"` - Extract key ID from command output
 
@@ -238,6 +309,10 @@ load 'lib/inventory'
 # Setup/Teardown
 # ----
 
+teardown_file() {
+    rm -f "$TEST_INVENTORY"
+}
+
 setup() {
     reset_inventory
 }
@@ -273,25 +348,27 @@ load 'lib/cloud-helpers'
 # ----
 
 setup_file() {
-    # Skip all tests if credentials not configured
-    if ! aws_credentials_available; then
-        skip "AWS credentials not configured"
-    fi
-
-    # Clean up any leftover resources from previous failed runs
+    require_aws_credentials
+    require_cf_credentials
     aws_cleanup_all
 }
 
 teardown_file() {
-    # Clean up all resources if any test failed mid-run
+    # Use raw *_available() - cleanup must always attempt
+    if ! aws_credentials_available; then
+        return 0
+    fi
     aws_cleanup_all
+    rm -f "$TEST_INVENTORY"
 }
 
 setup() {
-    # Skip individual test if credentials unavailable
-    if ! aws_credentials_available; then
-        skip "AWS credentials not configured"
-    fi
+    cloud_check_failed
+    require_aws_credentials
+}
+
+teardown() {
+    cloud_mark_failed
 }
 
 # ----
@@ -312,14 +389,11 @@ setup() {
 }
 ```
 
-### Example: Credential Skip Pattern
+### Example: Credential Guard Pattern
 
 ```bash
 @test "aws:provision creates EC2 instance" {
-    # Skip if full provisioning config not available
-    if ! aws_provision_config_available; then
-        skip "AWS provisioning config not complete"
-    fi
+    require_aws_provision_config
 
     run_deployer aws:provision \
         --name="$AWS_TEST_SERVER_NAME" \
@@ -337,9 +411,7 @@ setup() {
 
 ```bash
 @test "aws:provision full lifecycle: provision -> install -> deploy -> verify -> cleanup" {
-    if ! aws_provision_config_available; then
-        skip "AWS provisioning config not complete"
-    fi
+    require_aws_provision_config
 
     # Provision server
     run_deployer aws:provision --name="$AWS_TEST_SERVER_NAME" ...
@@ -369,18 +441,6 @@ setup() {
 }
 ```
 
-### Example: Test Empty State
-
-```bash
-@test "command shows info when no servers" {
-    reset_inventory
-    run_deployer command:name --server="nonexistent"
-    debug_output
-    assert_info_output
-    assert_output_contains "No servers found"
-}
-```
-
 ### Example: Test Side Effect
 
 ```bash
@@ -398,5 +458,6 @@ setup() {
 - Input validation and failure-path tests belong in PHP unit tests
 - Each distro has isolated VM instance and SSH port
 - Interactive-only behavior cannot be tested in BATS
-- Cloud tests skip gracefully when provider credentials unavailable (AWS/DO), but all credentials including CF are required in CI
+- Cloud tests **fail** with diagnostics when provider credentials are missing — no silent skips
+- Use `require_*` guards in `setup_file()`, `setup()`, and per-test; use raw `*_available()` only in `teardown_file()` (cleanup must always attempt)
 - Use `setup_file()` for preventive cleanup and `teardown_file()` for reactive cleanup, `setup()` for per-test credential checks
