@@ -2,7 +2,7 @@
 paths: .github/**
 ---
 
-# GitHub Rules
+# GitHub Actions Rules
 
 Rules for GitHub Actions workflows, reusable actions, and CI/CD configuration in DeployerPHP.
 
@@ -16,11 +16,11 @@ Rules for GitHub Actions workflows, reusable actions, and CI/CD configuration in
 
 ### Workflow Categories
 
-| Category | Trigger | Timeout | Purpose |
-|----------|---------|---------|---------|
-| Quality Gates | `pull_request` | 3min | Fast feedback on PR quality |
-| Integration Tests | `pull_request` | 20-30min | Real-world testing |
-| Automation | Various | N/A | Dependabot, Claude assistant |
+| Category          | Trigger        | Timeout | Purpose                      |
+| ----------------- | -------------- | ------- | ---------------------------- |
+| Quality Gates     | `pull_request` | 3min    | Fast feedback on PR quality  |
+| Integration Tests | `pull_request` | 9min    | Real-world testing           |
+| Automation        | Various        | N/A     | Dependabot, Claude assistant |
 
 **Quality Gate Workflows:**
 
@@ -68,22 +68,23 @@ All PHP workflows use the local composite action for consistent setup:
 - name: Setup PHP and Composer
   uses: ./.github/actions/setup-php-composer
   with:
-    php-version: '8.2'    # Optional, default: 8.2
-    coverage: 'true'      # Optional, default: false (enables xdebug)
+      php-version: '8.2' # Optional, default: 8.2
+      coverage: 'true' # Optional, default: false (enables xdebug)
 ```
 
 **Inputs:**
 
-| Input | Default | Description |
-|-------|---------|-------------|
-| `php-version` | `8.2` | PHP version to install |
-| `coverage` | `false` | Enable xdebug for coverage |
+| Input         | Default | Description                |
+| ------------- | ------- | -------------------------- |
+| `php-version` | `8.2`   | PHP version to install     |
+| `coverage`    | `false` | Enable xdebug for coverage |
 
 ### Secrets vs Variables
 
 **Secrets (sensitive, encrypted):**
 
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
+- `AWS_TEST_INSTANCE_TYPE`, `AWS_TEST_DISK_SIZE`
 - `DO_API_TOKEN`
 - `CF_API_TOKEN`
 - `SSH_PRIVATE_KEY_B64` (base64-encoded SSH key)
@@ -92,7 +93,7 @@ All PHP workflows use the local composite action for consistent setup:
 
 **Variables (public infrastructure IDs):**
 
-- `AWS_TEST_AMI`, `AWS_TEST_KEY_PAIR`, `AWS_TEST_VPC`, `AWS_TEST_SUBNET`
+- `AWS_TEST_IMAGE`, `AWS_TEST_KEY_PAIR`, `AWS_TEST_VPC`, `AWS_TEST_SUBNET`
 - `AWS_TEST_HOSTED_ZONE`, `AWS_TEST_DOMAIN`
 - `DO_TEST_SSH_KEY_ID`, `DO_TEST_REGION`, `DO_TEST_SIZE`, `DO_TEST_IMAGE`, `DO_TEST_VPC_UUID`
 - `DO_TEST_DOMAIN`, `CF_TEST_DOMAIN`
@@ -105,28 +106,28 @@ All PHP workflows use the local composite action for consistent setup:
 name: PHPStan
 
 permissions:
-  contents: read
+    contents: read
 
 on:
-  pull_request:
+    pull_request:
 
 jobs:
-  phpstan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
+    phpstan:
+        runs-on: ubuntu-latest
+        timeout-minutes: 3
+        concurrency:
+            group: ${{ github.workflow }}-${{ github.ref }}
+            cancel-in-progress: true
 
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
 
-      - name: Setup PHP and Composer
-        uses: ./.github/actions/setup-php-composer
+            - name: Setup PHP and Composer
+              uses: ./.github/actions/setup-php-composer
 
-      - name: Run static analysis
-        run: vendor/bin/phpstan analyse --error-format=github
+            - name: Run static analysis
+              run: vendor/bin/phpstan analyse --error-format=github
 ```
 
 ### Example: Integration Test with Matrix
@@ -135,34 +136,34 @@ jobs:
 name: BATS VM Tests
 
 permissions:
-  contents: read
+    contents: read
 
 on:
-  pull_request:
+    pull_request:
 
 jobs:
-  vm-tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    vm-tests:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 9
 
-    strategy:
-      fail-fast: false
-      matrix:
-        distro: [ubuntu24, debian12, debian13]
+        strategy:
+            fail-fast: false
+            matrix:
+                distro: [ubuntu24]
 
-    concurrency:
-      group: bats-vm-${{ matrix.distro }}-${{ github.ref }}
-      cancel-in-progress: true
+        concurrency:
+            group: bats-vm-${{ matrix.distro }}-${{ github.ref }}
+            cancel-in-progress: true
 
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-php-composer
+        steps:
+            - uses: actions/checkout@v4
+            - uses: ./.github/actions/setup-php-composer
 
-      - name: Run VM tests for ${{ matrix.distro }}
-        env:
-          CI: "true"
-          BATS_DISTRO: ${{ matrix.distro }}
-        run: ./bats.sh ci vm ${{ matrix.distro }}
+            - name: Run VM tests for ${{ matrix.distro }}
+              env:
+                  CI: 'true'
+                  BATS_DISTRO: ${{ matrix.distro }}
+              run: ./bats.sh ci vm ${{ matrix.distro }}
 ```
 
 ### Example: Cloud Test Job-Level Env Vars
@@ -171,18 +172,18 @@ Cloud test credentials and config are defined at **job level** (not step level),
 
 ```yaml
 jobs:
-  cloud-tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      CI: "true"
-      BATS_RUN_SUFFIX: ${{ github.run_id }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_TEST_AMI: ${{ vars.AWS_TEST_AMI }}
-      DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
-      # ... all provider vars
-    steps:
-      - run: ./bats.sh ci cloud ${{ matrix.provider }}
+    cloud-tests:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 9
+        env:
+            CI: 'true'
+            BATS_RUN_SUFFIX: ${{ github.run_id }}
+            AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+            AWS_TEST_IMAGE: ${{ vars.AWS_TEST_IMAGE }}
+            DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+            # ... all provider vars
+        steps:
+            - run: ./bats.sh ci cloud ${{ matrix.provider }}
 ```
 
 ### Run-Scoped Resource Isolation
@@ -210,23 +211,23 @@ This is intentionally duplicated inline (not shared from BATS helpers) so cleanu
 name: New Check
 
 permissions:
-  contents: read
+    contents: read
 
 on:
-  pull_request:
+    pull_request:
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
+    check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 3
+        concurrency:
+            group: ${{ github.workflow }}-${{ github.ref }}
+            cancel-in-progress: true
 
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-php-composer
-      - run: vendor/bin/some-tool --check
+        steps:
+            - uses: actions/checkout@v4
+            - uses: ./.github/actions/setup-php-composer
+            - run: vendor/bin/some-tool --check
 ```
 
 ### Example: Adding Integration Test Matrix Entry
@@ -235,18 +236,18 @@ To add a new distro to VM tests:
 
 ```yaml
 strategy:
-  fail-fast: false
-  matrix:
-    distro: [ubuntu24, debian12, debian13, new-distro]  # Add here
+    fail-fast: false
+    matrix:
+        distro: [ubuntu24, new-distro] # Add here
 ```
 
 To add a new cloud provider:
 
 ```yaml
 strategy:
-  fail-fast: false
-  matrix:
-    provider: [aws, do, new-provider]  # Add here
+    fail-fast: false
+    matrix:
+        provider: [aws, do, new-provider] # Add here
 ```
 
 ## Rules
@@ -254,7 +255,8 @@ strategy:
 ### Workflow Patterns
 
 - Quality gates: 3-minute timeout, PR trigger, `ubuntu-latest`
-- Integration tests: 20-30 minute timeout, PR trigger, `ubuntu-24.04`
+- Integration tests: 9 minute timeout, PR trigger, `ubuntu-24.04`
+- Cloud tests: skip fork PRs with `if: ${{ github.event.pull_request.head.repo.fork == false }}` (forks cannot access secrets)
 - Always use `concurrency` to cancel superseded runs
 - Matrix jobs use `fail-fast: false` for comprehensive coverage
 
@@ -288,9 +290,9 @@ Cloud tests load credentials from `.env` file:
 ```yaml
 - name: Setup environment file
   run: |
-    cat <<'EOF' > .env
-    ${{ secrets.DOTENV_FILE }}
-    EOF
+      cat <<'EOF' > .env
+      ${{ secrets.DOTENV_FILE }}
+      EOF
 ```
 
 ## Constraints
