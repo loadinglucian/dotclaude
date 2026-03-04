@@ -98,7 +98,7 @@ single `|` delimited string:
 ### Example: Callout Info
 
 ```markdown
-> [!INFO]
+> [!NOTE]
 > Blade's `{{ }}` echo statements are automatically sent through PHP's
 > `htmlspecialchars` function to prevent XSS attacks.
 ```
@@ -195,8 +195,8 @@ Every documentation file follows this structure:
 <!-- toc -->
 
 - [Main Section](#main-section)
-    - [Subsection One](#subsection-one)
-    - [Subsection Two](#subsection-two)
+  - [Subsection One](#subsection-one)
+  - [Subsection Two](#subsection-two)
 - [Another Section](#another-section)
 
 <!-- /toc -->
@@ -391,7 +391,7 @@ Link to related documentation using these patterns:
 **INFO** - Additional helpful information:
 
 ```markdown
-> [!INFO]
+> [!NOTE]
 > Helpful context or tips that enhance understanding.
 ```
 
@@ -460,5 +460,5 @@ Fix any formatting issues before committing.
 - Never use generic example names (Foo, Bar, Thing, Item)
 - Never skip the introduction pattern - every doc needs context first
 - Never use em-dashes (—) - use commas, parentheses, or colons instead
-- Never use callout types other than `[!INFO]` and `[!IMPORTANT]`
-- Never place two identical callout types consecutively (`[!INFO]` followed immediately by `[!INFO]`, etc.)
+- Never use callout types other than `[!NOTE]` and `[!IMPORTANT]`
+- Never place two identical callout types consecutively (`[!NOTE]` followed immediately by `[!NOTE]`, etc.)

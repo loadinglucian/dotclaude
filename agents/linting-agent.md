@@ -1,7 +1,7 @@
 ---
 name: linting-agent
 description: "Runs project-specific linting and formatting tools on changed files. Auto-detects available tools from composer.json and package.json.\n\nExamples:\nuser: \"I've updated ServerService.php\"\nassistant: \"I'll use linting-agent to run quality checks on the changed PHP files.\"\n\nuser: \"Run lint on my TypeScript changes\"\nassistant: \"I'll use linting-agent to detect and run available JS/TS linters.\"\n\nuser: \"Lint everything I changed\"\nassistant: \"I'll use linting-agent to detect file types and run appropriate tools.\""
-model: haiku
+model: sonnet
 color: cyan
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: pr-comment
 description: "Posts friendly, light-hearted PR comments that avoid misinterpretation.\n\nExamples:\nuser: \"Reply 'ok' to comment #123 on PR #456\"\nassistant: \"I'll transform that into a friendly response and post it to the PR.\"\n\nuser: \"Reply to comment #789: we're not going to implement this suggestion\"\nassistant: \"I'll craft a respectful response explaining why we're passing on this one.\"\n\nuser: \"Let the reviewer know we fixed the issue they raised in comment #321\"\nassistant: \"I'll post a friendly confirmation that we've addressed their feedback.\""
-model: haiku
+model: sonnet
 color: cyan
 ---
 

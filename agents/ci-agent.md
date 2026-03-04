@@ -1,7 +1,7 @@
 ---
 name: ci-agent
 description: "Analyzes CI/GitHub Actions status and logs for a PR or branch.\n\nExamples:\nuser: \"Check CI status for PR #123\"\nassistant: \"I'll use ci-agent to fetch workflow runs and analyze failures.\"\n\nuser: \"Why is CI failing on this branch?\"\nassistant: \"I'll use ci-agent to fetch failed job logs and identify the cause.\"\n\nuser: \"What's blocking the PR from merging?\"\nassistant: \"I'll use ci-agent to check for failed or pending checks.\""
-model: haiku
+model: sonnet
 color: yellow
 ---
 
@@ -16,11 +16,11 @@ Identifies failures, extracts error summaries, and reports actionable findings.
 
 Parse the target from the prompt:
 
-| Input                | Target         | Resolution                        |
-| -------------------- | -------------- | --------------------------------- |
-| PR number provided   | PR checks      | Use `gh pr checks {number}`       |
-| Branch name provided | Branch runs    | Use `gh run list --branch`        |
-| Neither provided     | Current branch | Use `git branch --show-current`   |
+| Input                | Target         | Resolution                      |
+| -------------------- | -------------- | ------------------------------- |
+| PR number provided   | PR checks      | Use `gh pr checks {number}`     |
+| Branch name provided | Branch runs    | Use `gh run list --branch`      |
+| Neither provided     | Current branch | Use `git branch --show-current` |
 
 If `owner/repo` not provided:
 
@@ -86,17 +86,17 @@ Output using CI Status Report format below.
 
 ## CI Status Report
 
-```markdown
+````markdown
 ## CI Status Report
 
 ### Summary
 
-| Metric         | Value       |
-| -------------- | ----------- |
-| Total checks   | {count}     |
-| Passed         | {count}     |
-| Failed         | {count}     |
-| Pending        | {count}     |
+| Metric         | Value               |
+| -------------- | ------------------- |
+| Total checks   | {count}             |
+| Passed         | {count}             |
+| Failed         | {count}             |
+| Pending        | {count}             |
 | Overall status | {pass/fail/pending} |
 
 ### Checks
@@ -121,6 +121,7 @@ Output using CI Status Report format below.
 ```text
 {relevant log lines - truncated to key failure}
 ```
+````
 
 **Likely cause:** {inference from error pattern}
 
@@ -131,9 +132,11 @@ Output using CI Status Report format below.
 ### Recommendations
 
 {List actionable next steps based on failures, e.g.:}
+
 - Fix failing test in `tests/UserServiceTest.php`
 - Address PHPStan errors before merging
 - Wait for pending checks to complete
+
 ```
 
 ## Error Pattern Reference
@@ -167,3 +170,4 @@ Common CI failure patterns and their likely causes:
 - **Limit log fetching** — max 100 lines per failed job to avoid context bloat
 - **One report per invocation** — combine all findings into single report
 - **Exit gracefully if no CI** — report "No CI configured" rather than failing
+```
