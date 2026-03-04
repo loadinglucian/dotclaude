@@ -1,7 +1,7 @@
 ---
 description: Triage PR comments by technical validity
 allowed-tools: Bash(gh:*), Task, AskUserQuestion
-model: inherit
+model: sonnet
 ---
 
 # PR Comment Triage
@@ -138,12 +138,12 @@ For each substantive comment, assess validity using the accumulated understandin
 
 When CI data is available, factor it into verdicts:
 
-| Scenario                                | Effect on Verdict                           |
-| --------------------------------------- | ------------------------------------------- |
+| Scenario                                | Effect on Verdict                             |
+| --------------------------------------- | --------------------------------------------- |
 | Comment about failure + CI confirms     | Strengthen → VALID - Implement (CI-confirmed) |
-| Comment claims bug + CI tests pass      | Note discrepancy, investigate further       |
-| Comment about type error + CI lint fail | Strong VALID with CI evidence               |
-| Comment claims broken + CI fully green  | May weaken → investigate if INVALID         |
+| Comment claims bug + CI tests pass      | Note discrepancy, investigate further         |
+| Comment about type error + CI lint fail | Strong VALID with CI evidence                 |
+| Comment claims broken + CI fully green  | May weaken → investigate if INVALID           |
 
 Determine verdict for each:
 

@@ -9,55 +9,78 @@ Rules for GitHub Actions workflows, reusable actions, and CI/CD configuration in
 > **IMPORTANT**
 >
 > - Use `setup-php-composer` action for all PHP workflows
-> - Quality gate workflows must complete in under 3 minutes
-> - Integration test workflows use `fail-fast: false` for comprehensive coverage
+> - Quality gate jobs must complete in under 3 minutes
+> - All CI jobs are defined in a single `ci.yml` with `trust-context` gating — do not create separate workflow files for new quality gates or integration tests
 
 ## Context
 
 ### Workflow Categories
 
-| Category          | Trigger        | Timeout | Purpose                      |
-| ----------------- | -------------- | ------- | ---------------------------- |
-| Quality Gates     | `pull_request` | 3min    | Fast feedback on PR quality  |
-| Integration Tests | `pull_request` | 9min    | Real-world testing           |
-| Automation        | Various        | N/A     | Dependabot, Claude assistant |
+| Category          | Workflow                 | Timeout | Purpose                             |
+| ----------------- | ------------------------ | ------- | ----------------------------------- |
+| Quality Gates     | `ci.yml`                 | 3min    | Pint, PHPStan, Rector, Canary, Pest |
+| Integration Tests | `ci.yml`                 | 12min   | VM + Cloud BATS tests               |
+| Janitor           | `ci.yml`                 | 12min   | Cloud resource cleanup              |
+| Automation        | `dependabot-automerge.yml` | N/A   | Dependabot auto-merge               |
 
-**Quality Gate Workflows:**
+**Quality Gate Jobs (in `ci.yml`):**
 
-- `pest.yml` - Unit tests with coverage
-- `phpstan.yml` - Static analysis
-- `pint.yml` - Code style
-- `rector.yml` - Automated refactoring checks
-- `ci-canary.yml` - Verify linters catch known violations
+- `ci-canary` — Verify linters catch known violations (`run_quality`)
+- `pint` — Code style check (`run_quality`)
+- `phpstan` — Static analysis (`run_quality`)
+- `rector` — Automated refactoring check (`run_quality`)
+- `pest` — Unit tests with coverage (`run_secret_jobs` — requires secrets)
 
-**Integration Test Workflows:**
+**Integration Test Jobs (in `ci.yml`):**
 
-- `bats-vm.yml` - Server command tests (Lima VMs, 3-distro matrix)
-- `bats-cloud.yml` - Cloud provider tests (AWS/DO matrix)
+- `vm-tests-ubuntu24` — Server command tests on ubuntu24 (`run_secret_jobs`)
+- `cloud-tests-do` — DigitalOcean cloud tests (`run_secret_jobs`, after vm-tests-ubuntu24)
+- `cloud-tests-aws` — AWS cloud tests (`run_secret_jobs`, after vm-tests-ubuntu24)
+
+**Janitor Jobs (in `ci.yml`):**
+
+- `janitor-targeted` — Post-run resource cleanup (`always()`, after cloud tests)
+- `janitor-sweep` — Hourly scheduled sweep (`run_sweep`)
+- `janitor-manual` — Manual cleanup via workflow_dispatch (`run_manual_janitor`)
 
 **Automation Workflows:**
 
-- `dependabot-automerge.yml` - Auto-approve and merge dependabot PRs
-- `claude.yml` - AI assistant triggered by `@claude` mentions
+- `dependabot-automerge.yml` — Auto-approve and merge dependabot PRs
 
 ### Directory Structure
 
 ```text
 .github/
 ├── workflows/
-│   ├── pest.yml              # Unit tests
-│   ├── phpstan.yml           # Static analysis
-│   ├── pint.yml              # Code style
-│   ├── rector.yml            # Automated refactoring
-│   ├── ci-canary.yml         # Linter verification
-│   ├── bats-vm.yml           # VM integration tests
-│   ├── bats-cloud.yml        # Cloud integration tests
-│   ├── dependabot-automerge.yml
-│   └── claude.yml            # AI assistant
+│   ├── ci.yml                    # All quality gates + integration tests + janitor
+│   └── dependabot-automerge.yml  # Auto-approve and merge dependabot PRs
 ├── actions/
 │   └── setup-php-composer/
-│       └── action.yml        # Reusable PHP setup
-└── dependabot.yml            # Dependency update config
+│       └── action.yml            # Reusable PHP setup
+└── dependabot.yml                # Dependency update config
+```
+
+### Trust-Context Gating
+
+`trust-context` is the first job in `ci.yml`. It classifies the trigger and outputs flags that all downstream jobs check via `needs.trust-context.outputs.*`:
+
+| Output               | `pull_request` same-repo | `pull_request` fork | `push` main | `schedule` | `workflow_dispatch` |
+| -------------------- | :----------------------: | :-----------------: | :---------: | :--------: | :-----------------: |
+| `run_quality`        | ✓                        | ✓                   | ✓           |            |                     |
+| `run_secret_jobs`    | ✓                        |                     | ✓           |            |                     |
+| `run_sweep`          |                          |                     |             | ✓          |                     |
+| `run_manual_janitor` |                          |                     |             |            | ✓                   |
+
+Additional outputs: `cache_scope` (cache key segment), `checkout_ref` (commit SHA for integration jobs).
+
+**Gate usage:**
+
+```yaml
+# Jobs that don't need secrets (run for all PRs including forks)
+if: ${{ needs.trust-context.outputs.run_quality == 'true' }}
+
+# Jobs that need secrets (skip fork PRs)
+if: ${{ needs.trust-context.outputs.run_secret_jobs == 'true' }}
 ```
 
 ### Reusable Action: setup-php-composer
@@ -89,7 +112,6 @@ All PHP workflows use the local composite action for consistent setup:
 - `CF_API_TOKEN`
 - `SSH_PRIVATE_KEY_B64` (base64-encoded SSH key)
 - `DOTENV_FILE` (full .env file contents)
-- `CLAUDE_CODE_OAUTH_TOKEN`
 
 **Variables (public infrastructure IDs):**
 
@@ -100,70 +122,56 @@ All PHP workflows use the local composite action for consistent setup:
 
 ## Examples
 
-### Example: Quality Gate Workflow
+### Example: Adding a New Quality Gate Job to ci.yml
+
+Add a new job inside `ci.yml` after the existing quality gate jobs:
 
 ```yaml
-name: PHPStan
+new-check:
+    needs: trust-context
+    if: ${{ needs.trust-context.outputs.run_quality == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+        group: new-check-${{ github.ref }}
+        cancel-in-progress: true
 
-permissions:
-    contents: read
+    steps:
+        - name: Checkout code
+          uses: actions/checkout@v4
 
-on:
-    pull_request:
+        - name: Setup PHP and Composer
+          uses: ./.github/actions/setup-php-composer
 
-jobs:
-    phpstan:
-        runs-on: ubuntu-latest
-        timeout-minutes: 3
-        concurrency:
-            group: ${{ github.workflow }}-${{ github.ref }}
-            cancel-in-progress: true
-
-        steps:
-            - name: Checkout code
-              uses: actions/checkout@v4
-
-            - name: Setup PHP and Composer
-              uses: ./.github/actions/setup-php-composer
-
-            - name: Run static analysis
-              run: vendor/bin/phpstan analyse --error-format=github
+        - run: vendor/bin/some-tool --check
 ```
 
-### Example: Integration Test with Matrix
+Use `run_secret_jobs` instead of `run_quality` if the job needs secrets (e.g., service tokens, cloud credentials).
+
+### Example: Integration Test Job Structure
+
+Integration test jobs depend on all quality gates and use `checkout_ref` for concurrency:
 
 ```yaml
-name: BATS VM Tests
+vm-tests-ubuntu24:
+    needs: [trust-context, ci-canary, pint, phpstan, rector, pest]
+    if: ${{ needs.trust-context.outputs.run_secret_jobs == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+        group: bats-vm-ubuntu24-${{ needs.trust-context.outputs.checkout_ref }}
+        cancel-in-progress: true
 
-permissions:
-    contents: read
-
-on:
-    pull_request:
-
-jobs:
-    vm-tests:
-        runs-on: ubuntu-24.04
-        timeout-minutes: 9
-
-        strategy:
-            fail-fast: false
-            matrix:
-                distro: [ubuntu24]
-
-        concurrency:
-            group: bats-vm-${{ matrix.distro }}-${{ github.ref }}
-            cancel-in-progress: true
-
-        steps:
-            - uses: actions/checkout@v4
-            - uses: ./.github/actions/setup-php-composer
-
-            - name: Run VM tests for ${{ matrix.distro }}
-              env:
-                  CI: 'true'
-                  BATS_DISTRO: ${{ matrix.distro }}
-              run: ./bats.sh ci vm ${{ matrix.distro }}
+    steps:
+        - uses: actions/checkout@v4
+          with:
+              ref: ${{ needs.trust-context.outputs.checkout_ref }}
+        - uses: ./.github/actions/setup-php-composer
+        - name: Run VM tests
+          env:
+              CI: 'true'
+              BATS_DISTRO: ubuntu24
+          run: ./bats.sh ci vm ubuntu24
 ```
 
 ### Example: Cloud Test Job-Level Env Vars
@@ -172,18 +180,15 @@ Cloud test credentials and config are defined at **job level** (not step level),
 
 ```yaml
 jobs:
-    cloud-tests:
+    cloud-tests-do:
         runs-on: ubuntu-24.04
-        timeout-minutes: 9
+        timeout-minutes: 12
         env:
             CI: 'true'
             BATS_RUN_SUFFIX: ${{ github.run_id }}
-            AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-            AWS_TEST_IMAGE: ${{ vars.AWS_TEST_IMAGE }}
-            DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
-            # ... all provider vars
+            # Provider-specific vars loaded via DOTENV_FILE secret
         steps:
-            - run: ./bats.sh ci cloud ${{ matrix.provider }}
+            - run: ./bats.sh ci cloud do
 ```
 
 ### Run-Scoped Resource Isolation
@@ -191,7 +196,7 @@ jobs:
 Cloud tests use `BATS_RUN_SUFFIX` (from `github.run_id`) to make resource names unique per CI run:
 
 - **Server names:** `deployer-bats-aws-{SUFFIX}`, `deployer-bats-do-{SUFFIX}`
-- **DNS records:** `r{SUFFIX}`, `www-r{SUFFIX}` (e.g., `r123456.deployeraws.eu`)
+- **DNS records:** `r{SUFFIX}`, `r{SUFFIX}.v2` (e.g., `r123456.deployeraws.eu`)
 - **SSH keys:** Named after the server (same suffix)
 
 This enables parallel CI runs without resource collisions.
@@ -205,83 +210,42 @@ Cloud tests use a two-tier `if: always()` cleanup step after the test run:
 
 This is intentionally duplicated inline (not shared from BATS helpers) so cleanup works even if the helper code is the source of failure.
 
-### Example: Adding a New Quality Gate
-
-```yaml
-name: New Check
-
-permissions:
-    contents: read
-
-on:
-    pull_request:
-
-jobs:
-    check:
-        runs-on: ubuntu-latest
-        timeout-minutes: 3
-        concurrency:
-            group: ${{ github.workflow }}-${{ github.ref }}
-            cancel-in-progress: true
-
-        steps:
-            - uses: actions/checkout@v4
-            - uses: ./.github/actions/setup-php-composer
-            - run: vendor/bin/some-tool --check
-```
-
-### Example: Adding Integration Test Matrix Entry
-
-To add a new distro to VM tests:
-
-```yaml
-strategy:
-    fail-fast: false
-    matrix:
-        distro: [ubuntu24, new-distro] # Add here
-```
-
-To add a new cloud provider:
-
-```yaml
-strategy:
-    fail-fast: false
-    matrix:
-        provider: [aws, do, new-provider] # Add here
-```
-
 ## Rules
 
 ### Workflow Patterns
 
-- Quality gates: 3-minute timeout, PR trigger, `ubuntu-latest`
-- Integration tests: 9 minute timeout, PR trigger, `ubuntu-24.04`
-- Cloud tests: skip fork PRs with `if: ${{ github.event.pull_request.head.repo.fork == false }}` (forks cannot access secrets)
+- Quality gates: 3-minute timeout, `ubuntu-latest`, gated by `run_quality == 'true'`
+- Integration tests: 12-minute timeout, `ubuntu-24.04`, gated by `run_secret_jobs == 'true'`
+- Fork PRs: automatically excluded from secret jobs via `trust-context` — never add direct fork `if:` checks
 - Always use `concurrency` to cancel superseded runs
-- Matrix jobs use `fail-fast: false` for comprehensive coverage
+- Integration jobs use `checkout_ref` output (not `github.ref`) in concurrency groups
 
 ### Concurrency Groups
 
 ```yaml
-# Quality gates: group by workflow and ref
-group: ${{ github.workflow }}-${{ github.ref }}
+# Quality gates: group by job name and ref
+group: pint-${{ github.ref }}
 
-# Matrix jobs: include matrix key to allow parallel matrix entries
-group: bats-vm-${{ matrix.distro }}-${{ github.ref }}
-group: bats-cloud-${{ matrix.provider }}-${{ github.ref }}
+# Integration test jobs: group by job name and checkout_ref
+group: bats-vm-ubuntu24-${{ needs.trust-context.outputs.checkout_ref }}
+group: bats-cloud-do-${{ needs.trust-context.outputs.checkout_ref }}
+group: bats-cloud-aws-${{ needs.trust-context.outputs.checkout_ref }}
 ```
 
 ### Permissions
 
 - Use minimal permissions for each workflow
-- Quality gates: `contents: read`
+- `ci.yml`: `contents: read`, `actions: read`
 - Dependabot automerge: `pull-requests: write`, `contents: write`
-- Claude assistant: `contents: read`, `pull-requests: write`, `issues: read`, `id-token: write`, `actions: read`
 
 ### Triggers
 
-- Quality gates: `pull_request`
-- Integration tests: `pull_request`
+`ci.yml` handles all triggers:
+
+- `pull_request` — quality gates + integration tests (secrets only for same-repo)
+- `push` to `main` — quality gates + integration tests
+- `schedule` (hourly) — janitor sweep
+- `workflow_dispatch` — manual janitor with mode/suffix inputs
 
 ### Environment Files
 
@@ -303,3 +267,5 @@ Cloud tests load credentials from `.env` file:
 - Never store secrets in variables (use encrypted secrets)
 - Quality gate timeouts must not exceed 3 minutes
 - Always use setup-php-composer for PHP workflows (ensures caching)
+- Never create separate workflow files for new quality gates or integration tests — add jobs to `ci.yml`
+- Never use direct fork checks (`github.event.pull_request.head.repo.fork`) — use `trust-context` outputs

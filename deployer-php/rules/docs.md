@@ -11,11 +11,17 @@ Rules for writing DeployerPHP user documentation.
 > - **Master index**: `docs/documentation.md` lists all doc files - update it when adding new files
 > - **No CLI option docs**: Commands show a "non-interactive command replay" automatically
 
+## Guides vs References
+
+- **Guides** — Walkthrough-style, hand-holding, step-by-step progression ("This guide will walk you through..."). Purpose: teach workflows and operational decisions. Examples: `zero-to-deploy.md`, `managing-servers.md`.
+- **References** — Technical lookup, organized by progressive knowledge building (setup/config → prerequisites → operations → safety). Purpose: fast command and configuration lookup. Information is disclosed in the order it makes sense to learn: credentials and configuration first, then prerequisite operations (key management), then primary operations (provisioning, DNS), then safety notes. Examples: `reference-aws.md`, `reference-server.md`.
+
 ## Rules
 
 - **Master index updates**: When adding a new documentation file (e.g., `docs/new-feature.md`), add it to `docs/documentation.md`. Do NOT update the master index for subsections within existing files.
 - **No non-interactive command examples**: DeployerPHP commands display a "Non-interactive command replay" at the end of each execution. Don't duplicate this in docs—instead, mention that the replay is shown automatically.
 - **No specific option/parameter references**: Don't document specific CLI options like `--keep-releases` or `--lines`. Commands show a "non-interactive command replay" with all options at the end of execution. This keeps docs maintainable—we don't need to update them when options change.
+- **No cloud provider lists**: Don't enumerate supported cloud providers (e.g., "AWS, DigitalOcean, Cloudflare") in documentation. Provider support changes over time and any such list will drift out of date.
 - **Explain what commands do, not what they output**: Describe the prompts, steps, and outcomes in prose rather than showing verbose terminal output or tables of parameter options.
 - **Keep it scannable**: Use bullet lists for prompts, numbered lists for sequential steps.
 - **TOC required**: Every documentation file must include a Table of Contents at the top, wrapped in `<!-- toc -->` and `<!-- /toc -->` HTML comment delimiters. List all H2 sections as links using kebab-case anchors.
